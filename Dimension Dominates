@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>丽神：维度主宰 - 无尽杀戮版</title>
+    <style>
+        :root { 
+            --p-color: #0f0; 
+            --w6-color: #00f; 
+            --w7-color: #0fa; 
+            --w9-color: #f22; 
+            --qe-color: #a0f; 
+            --z-color: #0ff;
+        }
+        body { 
+            margin: 0; 
+            background: #000; 
+            color: #fff; 
+            font-family: 'Share Tech Mono', monospace; 
+            overflow: hidden; 
+            user-select: none; 
+        }
+        canvas { display: block; }
+        
+        /* 顶部 UI */
+        #hud { position: absolute; top: 20px; left: 20px; z-index: 100; pointer-events: none; }
+        .pnl { background: rgba(0,30,0,0.6); border-left: 5px solid var(--p-color); padding: 12px 20px; margin-bottom: 10px; box-shadow: 0 0 10px rgba(0,255,0,0.2); }
+        .val { font-size: 26px; font-weight: bold; text-shadow: 0 0 8px currentColor; }
+        
+        #t-box { position: absolute; top: 25px; left: 50%; transform: translateX(-50%); text-align: center; }
+        #t-name { font-size: 20px; color: #ff0; text-shadow: 0 0 15px #ff0; font-weight: 900; }
+        #t-desc { font-size: 10px; color: #aaa; margin-top: 5px; }
+        
+        /* 底部常规武器栏 (1-0) 视觉升级 */
+        .dock { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
+        .slot { 
+            width: 65px; height: 85px; background: linear-gradient(180deg, rgba(30,30,30,0.9), rgba(10,10,10,0.9)); 
+            border: 1px solid #444; border-radius: 6px;
+            display: flex; flex-direction: column; align-items: center; justify-content: center; transition: 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); 
+        }
+        .slot.active { 
+            transform: translateY(-15px) scale(1.05); border-color: #fff; 
+            box-shadow: 0 10px 20px rgba(255,255,255,0.3), inset 0 0 15px rgba(255,255,255,0.2); 
+            background: linear-gradient(180deg, rgba(60,60,60,0.9), rgba(20,20,20,0.9));
+        }
+        .slot[data-idx="5"].active { border-color: var(--w6-color); box-shadow: 0 10px 20px var(--w6-color), inset 0 0 15px rgba(0,0,255,0.3); }
+        .slot[data-idx="6"].active { border-color: var(--w7-color); box-shadow: 0 10px 20px var(--w7-color), inset 0 0 15px rgba(0,255,170,0.3); }
+        .k { font-size: 20px; font-weight: bold; color: #666; transition: 0.2s; }
+        .n { font-size: 9px; color: #666; margin-top: 4px; text-align: center; transition: 0.2s; }
+        .active .k, .active .n { color: #fff; text-shadow: 0 0 8px #fff; }
+
+        /* Q/E/Z 高阶技能 UI 面板 */
+        .extra { position: absolute; bottom: 130px; left: 50%; transform: translateX(-50%); display: flex; gap: 20px; }
+        .ex-slot { 
+            width: 55px; height: 55px; background: rgba(20,0,30,0.8); 
+            border: 2px solid var(--qe-color); border-radius: 12px;
+            display: flex; flex-direction: column; align-items: center; justify-content: center; 
+            font-weight: bold; transition: 0.2s; 
+        }
+        .ex-slot.active { transform: scale(1.15); box-shadow: 0 0 25px currentColor; background: rgba(80,20,100,0.9); }
+        .ex-slot .k { color: #fff; font-size: 22px; text-shadow: 0 0 5px currentColor; }
+        .ex-slot .n { color: #ccc; font-size: 10px; margin-top: 2px; }
+        
+        /* BOSS 进度条 */
+        #boss-hud { position: absolute; top: 95px; left: 50%; transform: translateX(-50%); width: 500px; display: none; }
+        .b-bar { height: 12px; background: #200; border: 1px solid #f22; box-shadow: 0 0 10px rgba(255,0,0,0.5); overflow: hidden; }
+        #b-fill { height: 100%; background: linear-gradient(90deg, #f22, #f88); width: 100%; transition: width 0.1s linear; }
+        
+        /* 全屏特效遮罩 */
+        #ts-overlay { 
+            position: absolute; top:0; left:0; width:100%; height:100%; 
+            background: rgba(255,255,255,0.08); pointer-events:none; display:none; mix-blend-mode: saturation; 
+        }
+        #msg { position: absolute; top: 40%; left: 50%; transform: translate(-50%,-50%); font-size: 40px; color: #f22; display: none; text-shadow: 0 0 30px #f00; font-weight: 900;}
+    </style>
+</head>
+<body>
+
+<div id="hud">
+    <div class="pnl"><div class="val" id="lv-ui">01</div></div>
+    <div class="pnl"><div class="val" id="score-ui">000000</div></div>
+    <div class="pnl" style="border-left-color: #ff0; box-shadow: 0 0 10px rgba(255,255,0,0.2);"><div class="val" id="count-ui">单位: 0 | 击杀: 0/100</div></div>
+</div>
+
+<div id="t-box">
+    <div id="t-name">维度计算中...</div>
+    <div id="t-desc">系统校验</div>
+</div>
+
+<div id="ts-overlay"></div>
+<div id="msg">能量收集完毕：BOSS 降临中...</div>
+
+<div id="boss-hud">
+    <div id="boss-info" style="color:var(--w9-color); font-size:12px; text-align:center; margin-bottom:5px; text-shadow: 0 0 5px #f00;">WARNING: DIMENSION BREAKER DETECTED</div>
+    <div class="b-bar"><div id="b-fill"></div></div>
+</div>
+
+<div class="extra">
+    <div class="ex-slot" id="q-slot" style="color: #a0f; border-color: #a0f;"><div class="k">Q</div><div class="n">浮游</div></div>
+    <div class="ex-slot" id="e-slot" style="color: #f22; border-color: #f22;"><div class="k">E</div><div class="n">裂变</div></div>
+    <div class="ex-slot" id="z-slot" style="color: #0ff; border-color: #0ff; animation: pulseZ 2s infinite;"><div class="k">Z</div><div class="n">炮台</div></div>
+</div>
+<style>@keyframes pulseZ { 0% { box-shadow: 0 0 5px #0ff; } 50% { box-shadow: 0 0 15px #f0f; } 100% { box-shadow: 0 0 5px #0ff; } }</style>
+
+<div class="dock" id="weapon-dock"></div>
+<canvas id="c"></canvas>
+
+<script>
+const cvs = document.getElementById('c');
+const ctx = cvs.getContext('2d');
+cvs.width = window.innerWidth; 
+cvs.height = window.innerHeight;
+
+const weapons = [
+    {n:"手枪", c:"#fff"}, {n:"机枪", c:"#fff"}, {n:"散射", c:"#0ff"}, 
+    {n:"轨道全图", c:"#0077ff"}, {n:"激光", c:"#f0f"}, {n:"维度枷锁", c:"#00f"}, 
+    {n:"虚空领域", c:"#0fa"}, {n:"多重连锁", c:"#ff0"}, {n:"维度秒杀", c:"#f22"}, {n:"时停坍缩", c:"#fff"}
+];
+
+const s = {
+    p: { x: cvs.width/2, y: cvs.height/2, vx: 0, vy: 0, t: [] },
+    enemies: [], bullets: [], eBullets: [], fields: [], lightnings: [], parts: [],
+    redBalls: [], drones: [], droneLasers: [], zBalls: [], infections: [],
+    keys: new Set(), m: { x: 0, y: 0, d: false },
+    lv: 1, score: 0, weapon: 0, lastFire: 0, boss: null, shake: 0, flash: 0,
+    timeStopped: 0, frozenTime: 0, 
+    bossSpawning: false, // 是否正在召唤BOSS
+    cfg: {}
+};
+
+// 初始化武器栏 UI
+const dock = document.getElementById('weapon-dock');
+weapons.forEach((w, i) => {
+    const div = document.createElement('div');
+    div.className = `slot ${i===0?'active':''}`;
+    div.dataset.idx = i;
+    div.innerHTML = `<div class="k">${(i+1)%10}</div><div class="n">${w.n}</div>`;
+    dock.appendChild(div);
+});
+
+function applyLevel() {
+    let seed = s.lv;
+    const names = ["重力", "虚空", "逻辑", "熵增", "波动", "坍缩", "量子", "镜像"];
+    const descs = ["位移阻尼加剧", "光速协议反转", "物质能量超载", "引力奇点显现"];
+    s.cfg = {
+        name: names[seed % names.length] + (seed % 2 === 0 ? "协议" : "悖论"),
+        desc: descs[seed % descs.length],
+        spd: 4.8 * (0.8 + Math.sin(seed) * 0.2),
+        rev: (seed % 4 === 0 ? -1 : 1),
+        rate: 1.0 * (0.6 + Math.cos(seed) * 0.4),
+        targetKills: 100 + (s.lv - 1) * 50 // 每关击杀要求递增
+    };
+    s.cfg.levelKills = 0; // 重置本关击杀数
+    s.bossSpawning = false; // 重置召唤状态
+
+    document.getElementById('t-name').innerText = `DIM_${s.lv}: ${s.cfg.name}`;
+    document.getElementById('t-desc').innerText = `特性: ${s.cfg.desc} | 引擎速率: ${s.cfg.rate.toFixed(1)}`;
+    document.getElementById('lv-ui').innerText = s.lv.toString().padStart(2, '0');
+}
+
+function spawnExp(x, y, color) { 
+    for(let i=0; i<10; i++) {
+        s.parts.push({
+            x: x, y: y, vx: Math.random()*8-4, vy: Math.random()*8-4, 
+            r: Math.random()*3 + 1.5, life: 25, c: color
+        }); 
+    }
+}
+
+function spawnChain(src, targets, depth = 0) {
+    if(depth > 40 || targets.length === 0) return;
+    let near = null, dMin = 700;
+    targets.forEach(t => { 
+        let d = Math.hypot(t.x - src.x, t.y - src.y); 
+        if(d < dMin) { dMin = d; near = t; }
+    });
+    if(near) {
+        s.lightnings.push({p1: {x: src.x, y: src.y}, p2: {x: near.x, y: near.y}, life: 12});
+        near.hp -= 40000;
+        spawnChain(near, targets.filter(t => t !== near), depth + 1);
+    }
+}
+
+function spawnInfectionChain(src, targets, depth = 0) {
+    if(depth > 20 || targets.length === 0) return;
+    let near = null, dMin = 400;
+    targets.forEach(t => { 
+        let d = Math.hypot(t.x - src.x, t.y - src.y); 
+        if(d < dMin) { dMin = d; near = t; }
+    });
+    if(near) {
+        s.infections.push({p1: {x: src.x, y: src.y}, p2: {x: near.x, y: near.y}, life: 10});
+        near.hp -= 60000;
+        spawnInfectionChain(near, targets.filter(t => t !== near), depth + 1);
+    }
+}
+
+window.onkeydown = e => {
+    let key = e.key.toLowerCase();
+    
+    if(key >= '0' && key <= '9') {
+        let i = key === '0' ? 9 : parseInt(key)-1;
+        if(i === 8) { 
+            s.flash = 25; s.shake = 30;
+            s.enemies.forEach(en => spawnExp(en.x, en.y, '#f22')); 
+            s.enemies = []; 
+            if(s.boss) s.boss.hp -= s.boss.maxHp * 0.35; 
+        } 
+        else if(i === 9) { 
+            if(s.timeStopped <= 0 && s.frozenTime <= 0) { 
+                s.timeStopped = 180; document.getElementById('ts-overlay').style.display = 'block'; 
+            }
+        } 
+        else { 
+            s.weapon = i; 
+            document.querySelectorAll('.slot').forEach((slot, idx) => {
+                slot.classList.toggle('active', idx === s.weapon);
+            }); 
+        }
+    }
+    
+    // E 技能：红莲裂变
+    if(key === 'e') {
+        document.getElementById('e-slot').classList.add('active');
+        for(let i=0; i<3; i++) {
+            let a = (Math.PI * 2 / 3) * i;
+            s.redBalls.push({x: s.m.x, y: s.m.y, vx: Math.cos(a)*5, vy: Math.sin(a)*5, timer: 180, split: true, r: 12});
+        }
+    }
+    
+    // Q 技能：召唤 4 枚浮游炮
+    if(key === 'q') {
+        document.getElementById('q-slot').classList.add('active');
+        for(let i=0; i<4; i++) {
+            s.drones.push({angle: i*(Math.PI/2), timer: 600}); // 存活10秒
+        }
+    }
+
+    // Z 技能：棱镜炮台 (带感染雷电)
+    if(key === 'z') {
+        document.getElementById('z-slot').classList.add('active');
+        s.zBalls.push({x: s.m.x, y: s.m.y, timer: 180, stage: 'core', r: 120, rot: 0});
+    }
+    
+    s.keys.add(key);
+};
+
+window.onkeyup = e => {
+    let key = e.key.toLowerCase();
+    s.keys.delete(key);
+    if(key === 'q') document.getElementById('q-slot').classList.remove('active');
+    if(key === 'e') document.getElementById('e-slot').classList.remove('active');
+    if(key === 'z') document.getElementById('z-slot').classList.remove('active');
+};
+
+window.onmousemove = e => { s.m.x = e.clientX; s.m.y = e.clientY; };
+window.onmousedown = () => s.m.d = true; 
+window.onmouseup = () => s.m.d = false;
+
+function update() {
+    let spd = s.cfg.spd || 4.8;
+    if(s.keys.has('w')) s.p.vy -= spd; if(s.keys.has('s')) s.p.vy += spd;
+    if(s.keys.has('a')) s.p.vx -= spd * (s.cfg.rev || 1); if(s.keys.has('d')) s.p.vx += spd * (s.cfg.rev || 1);
+    
+    s.p.vx *= 0.88; s.p.vy *= 0.88; s.p.x += s.p.vx; s.p.y += s.p.vy;
+    s.p.t.push({x: s.p.x, y: s.p.y}); if(s.p.t.length > 10) s.p.t.shift();
+
+    const now = Date.now();
+    let fireDelay = (s.weapon === 2 ? 250 : s.weapon === 3 ? 400 : 60) * s.cfg.rate;
+    
+    if(s.m.d && now - s.lastFire > fireDelay) {
+        let a = Math.atan2(s.m.y - s.p.y, s.m.x - s.p.x);
+        
+        if(s.weapon === 2) { 
+            for(let i=-2; i<=2; i++) s.bullets.push({x: s.p.x, y: s.p.y, vx: Math.cos(a+i*0.2)*30, vy: Math.sin(a+i*0.2)*30, dmg: 50000, c: '#0ff', r: true});
+        } 
+        else if(s.weapon === 3) { 
+            s.shake = 15;
+            for(let i=0; i<36; i++) {
+                let ang = (Math.PI * 2 / 36) * i;
+                s.bullets.push({x: s.p.x, y: s.p.y, vx: Math.cos(ang)*70, vy: Math.sin(ang)*70, dmg: 350000, c: '#0077ff', r: true});
+            }
+        } 
+        else if(s.weapon === 5) { s.fields.push({x: s.m.x, y: s.m.y, r: 0, max: 600, life: 150, type: 'shackle', stage: 'growing'}); } 
+        else if(s.weapon === 6) { s.fields.push({x: s.m.x, y: s.m.y, r: 0, max: 1000, life: 120, type: 'void', stage: 'expanding'}); } 
+        else if(s.weapon === 7) { spawnChain(s.p, [...s.enemies, s.boss].filter(t => t)); } 
+        else if(s.weapon < 2) { s.bullets.push({x: s.p.x, y: s.p.y, vx: Math.cos(a)*35, vy: Math.sin(a)*35, dmg: 20000, c: weapons[s.weapon].c}); }
+        s.lastFire = now;
+    }
+
+    if(s.m.d && s.weapon === 4) {
+        let a = Math.atan2(s.m.y - s.p.y, s.m.x - s.p.x);
+        [...s.enemies, s.boss].forEach(t => { 
+            if(t) {
+                let dist = Math.hypot(t.x - s.p.x, t.y - s.p.y);
+                let tx = s.p.x + Math.cos(a)*dist, ty = s.p.y + Math.sin(a)*dist;
+                if(Math.hypot(t.x - tx, t.y - ty) < 70) t.hp -= 20000;
+            }
+        });
+    }
+
+    if(s.timeStopped > 0) {
+        s.timeStopped--;
+        if(s.timeStopped === 0) { 
+            document.getElementById('ts-overlay').style.display = 'none'; 
+            s.frozenTime = 240; s.shake = 50; 
+            if(s.boss) s.boss.hp -= s.boss.maxHp * 0.35; 
+            s.enemies.forEach(en => { en.hp -= 100000; spawnExp(en.x, en.y, '#fff'); });
+        }
+        return;
+    }
+    if(s.frozenTime > 0) s.frozenTime--;
+
+    // 6/7 号场域保留机制
+    s.fields.forEach(f => {
+        if(f.type === 'shackle') { if(f.stage === 'growing'){ f.r += (f.max - f.r)*0.15; if(f.max - f.r < 2) f.stage = 'locked'; } } 
+        else if(f.type === 'void') { if(f.stage === 'expanding'){ f.r += (f.max - f.r)*0.12; if(f.max - f.r < 2) f.stage = 'shrinking'; } else if(f.stage === 'shrinking') f.r = Math.max(0, f.r - 20); }
+    });
+
+    // Z 技能更新：棱镜炮台 (移除最后的爆裂效果)
+    s.zBalls.forEach(zb => {
+        zb.timer--;
+        zb.rot += 0.05; 
+        if(zb.stage === 'core') {
+            [...s.enemies, s.boss].forEach(en => {
+                if(en && Math.hypot(zb.x - en.x, zb.y - en.y) < zb.r) {
+                    if(en === s.boss) en.hp -= 40000; 
+                    else { en.hp = 0; spawnExp(en.x, en.y, '#555'); } // 变成灰烬
+                }
+            });
+            if(zb.timer % 15 === 0) { 
+                spawnInfectionChain({x: zb.x, y: zb.y}, [...s.enemies, s.boss].filter(t=>t));
+            }
+            if(zb.timer <= 0) {
+                zb.dead = true; // 时效结束，直接消失
+            }
+        }
+    });
+    s.zBalls = s.zBalls.filter(zb => !zb.dead);
+    s.infections.forEach(i => i.life--);
+    s.infections = s.infections.filter(i => i.life > 0);
+
+    // Q 技能更新：浮游炮 (环绕+自动索敌射击)
+    s.drones.forEach((d, i) => {
+        d.angle += 0.05;
+        d.timer--;
+        let dx = s.p.x + Math.cos(d.angle) * 70;
+        let dy = s.p.y + Math.sin(d.angle) * 70;
+        
+        if (d.timer % 15 === 0) {
+            let targets = [...s.enemies];
+            if (s.boss) targets.push(s.boss);
+            if (targets.length > 0) {
+                let target = targets[Math.floor(Math.random() * targets.length)];
+                s.droneLasers.push({p1: {x: dx, y: dy}, p2: {x: target.x, y: target.y}, life: 8});
+                target.hp -= 40000; 
+            }
+        }
+        if (d.timer <= 0) s.drones.splice(i, 1);
+    });
+    s.droneLasers.forEach(l => l.life--);
+    s.droneLasers = s.droneLasers.filter(l => l.life > 0);
+
+    // E 技能更新：红莲裂变
+    s.redBalls.forEach((b, i) => {
+        b.x += b.vx; b.y += b.vy; b.timer--;
+        [...s.enemies, s.boss].forEach(en => { 
+            if(en && Math.hypot(b.x - en.x, b.y - en.y) < 40 && b.split) { 
+                b.split = false; 
+                for(let j=0; j<3; j++) s.redBalls.push({x: b.x, y: b.y, vx: Math.random()*8-4, vy: Math.random()*8-4, timer: b.timer, split: false, r: 8});
+            }
+        });
+        if(b.timer <= 0) { spawnExp(b.x, b.y, '#f22'); [...s.enemies, s.boss].forEach(en => { if(en && Math.hypot(b.x - en.x, en.y - en.y) < 150) en.hp -= 80000; }); s.redBalls.splice(i, 1); }
+        if(b.x < 0 || b.x > cvs.width) b.vx *= -1; if(b.y < 0 || b.y > cvs.height) b.vy *= -1;
+    });
+
+    // 无尽怪物生成 (不限波次，强制补充数量)
+    const maxEnemies = s.boss ? 160 : 120; 
+    if(s.enemies.length < maxEnemies) {
+        let side = Math.floor(Math.random()*4), x, y;
+        if(side===0){x = Math.random()*cvs.width; y = -50;} else if(side===1){x = Math.random()*cvs.width; y = cvs.height+50;}
+        else if(side===2){x = -50; y = Math.random()*cvs.height;} else {x = cvs.width+50; y = Math.random()*cvs.height;}
+        
+        s.enemies.push({x, y, hp: (s.boss?60000:15000)*s.lv, maxHp: (s.boss?60000:15000)*s.lv, t: [], elite: !!s.boss});
+    }
+
+    // 敌人与场域交互，同时统计击杀进度
+    let oldEnemyCount = s.enemies.length;
+    
+    [...s.enemies, s.boss].forEach(en => {
+        if(!en || s.frozenTime > 0) return;
+        let isLocked = s.fields.some(f => f.type === 'shackle' && f.stage === 'locked' && Math.hypot(en.x - f.x, en.y - f.y) < f.r);
+        if(!isLocked) {
+            let lerp = en.elite ? 0.022 : 0.016;
+            en.x += (s.p.x - en.x) * lerp; en.y += (s.p.y - en.y) * lerp;
+            if(en.t) { en.t.push({x: en.x, y: en.y}); if(en.t.length > 5) en.t.shift(); }
+        }
+        s.fields.forEach(f => { 
+            if(f.type === 'void' && f.stage === 'shrinking' && Math.abs(Math.hypot(en.x - f.x, en.y - f.y) - f.r) < 30) { 
+                if(en === s.boss) en.hp -= en.maxHp * 0.06; else en.hp = 0; 
+            }
+        });
+    });
+
+    // 子弹与敌人碰撞
+    s.bullets.forEach((b, bi) => { 
+        b.x += b.vx; b.y += b.vy; 
+        [...s.enemies, s.boss].forEach(t => { 
+            if(t && Math.hypot(b.x - t.x, b.y - t.y) < 55) { 
+                t.hp -= b.dmg; 
+                if(t.hp <= 0 && t !== s.boss) spawnExp(t.x, t.y, t.elite ? '#ff0' : '#f44'); 
+                if(!b.r) s.bullets.splice(bi, 1); 
+            }
+        }); 
+    });
+
+    // 过滤掉死亡的敌人并计算击杀数
+    s.enemies = s.enemies.filter(en => en.hp > 0);
+    let killedThisFrame = oldEnemyCount - s.enemies.length;
+    
+    // 如果BOSS不在场且没在召唤，增加击杀进度
+    if(!s.boss && !s.bossSpawning) {
+        s.cfg.levelKills += killedThisFrame;
+        
+        // 进度满，强制触发召唤
+        if(s.cfg.levelKills >= s.cfg.targetKills) {
+            s.bossSpawning = true;
+            document.getElementById('msg').style.display = 'block';
+            setTimeout(() => {
+                document.getElementById('msg').style.display = 'none';
+                s.boss = {x: cvs.width/2, y: -100, tx: cvs.width/2, ty: 200, hp: 1000000*s.lv, maxHp: 1000000*s.lv, tick: 0, t: [], id: s.lv};
+                document.getElementById('boss-hud').style.display = 'block'; 
+                s.bossSpawning = false;
+            }, 1200);
+        }
+    }
+
+    if(s.boss) {
+        if(s.boss.hp <= 0) { 
+            spawnExp(s.boss.x, s.boss.y, '#f00'); 
+            s.lv++; s.boss = null; 
+            document.getElementById('boss-hud').style.display = 'none'; 
+            applyLevel(); 
+        } else {
+            s.boss.tick++; s.boss.x += (s.boss.tx - s.boss.x) * 0.05; s.boss.y += (s.boss.ty - s.boss.y) * 0.05;
+            if(s.boss.tick % 60 === 0 && s.frozenTime <= 0) { s.boss.tx = Math.random() * cvs.width; s.boss.ty = Math.random() * cvs.height/2; }
+            if(s.boss.tick % 30 === 0 && s.frozenTime <= 0) {
+                let a = Math.atan2(s.p.y - s.boss.y, s.p.x - s.boss.x);
+                for(let i=-2; i<=2; i++) s.eBullets.push({x: s.boss.x, y: s.boss.y, vx: Math.cos(a + i*0.2)*12, vy: Math.sin(a + i*0.2)*12});
+            }
+            if(s.boss.tick % 100 === 0 && s.frozenTime <= 0) {
+                for(let i=0; i<24; i++) { let a = (Math.PI * 2 / 24) * i; s.eBullets.push({x: s.boss.x, y: s.boss.y, vx: Math.cos(a)*8, vy: Math.sin(a)*8}); }
+            }
+            document.getElementById('b-fill').style.width = (s.boss.hp / s.boss.maxHp * 100) + '%';
+        }
+    }
+
+    s.eBullets.forEach((b, bi) => { b.x += b.vx; b.y += b.vy; if(Math.hypot(b.x - s.p.x, b.y - s.p.y) < 25) { s.eBullets.splice(bi, 1); s.shake = 15; }});
+    s.parts.forEach((p, i) => { p.x += p.vx; p.y += p.vy; if(p.life-- <= 0) s.parts.splice(i, 1); });
+    s.fields = s.fields.filter(f => f.life-- > 0);
+    s.lightnings = s.lightnings.filter(l => l.life-- > 0);
+}
+
+function draw() {
+    ctx.clearRect(0, 0, cvs.width, cvs.height); 
+    ctx.save();
+    
+    if(s.shake > 0) { ctx.translate(Math.random()*s.shake - s.shake/2, Math.random()*s.shake - s.shake/2); s.shake *= 0.9; }
+    
+    // 玩家
+    s.p.t.forEach((p, i) => { ctx.globalAlpha = i/12; ctx.fillStyle = '#0f0'; ctx.fillRect(p.x-20, p.y-20, 40, 40); });
+    ctx.globalAlpha = 1;
+    
+    // 小怪
+    s.enemies.forEach(en => {
+        en.t.forEach((p, i) => { ctx.globalAlpha = i/10; ctx.strokeStyle = en.elite ? '#ff0' : '#f44'; ctx.strokeRect(en.elite?p.x-20:p.x-15, en.elite?p.y-20:p.y-15, en.elite?40:30, en.elite?40:30); });
+        ctx.globalAlpha = 1; ctx.strokeStyle = s.frozenTime > 0 ? '#0af' : (en.elite ? '#ff0' : '#f00'); 
+        ctx.strokeRect(en.elite?en.x-20:en.x-15, en.elite?en.y-20:en.y-15, en.elite?40:30, en.elite?40:30);
+    });
+
+    // BOSS
+    if(s.boss) {
+        ctx.save(); ctx.translate(s.boss.x, s.boss.y); ctx.rotate(s.boss.tick * 0.02);
+        ctx.strokeStyle = s.frozenTime > 0 ? '#0af' : `hsl(${(s.boss.id * 70) % 360}, 80%, 50%)`; ctx.lineWidth = 5;
+        if(s.boss.id % 2 === 0) ctx.strokeRect(-60, -60, 120, 120); else { ctx.beginPath(); ctx.arc(0, 0, 70, 0, 7); ctx.stroke(); }
+        ctx.restore();
+    }
+
+    // 场域 (6/7号绝对保留)
+    s.fields.forEach(f => {
+        ctx.lineWidth = 4;
+        if(f.type === 'shackle') {
+            for(let i=0; i<3; i++) { ctx.strokeStyle = `rgba(0, 50, 255, ${0.3 - i*0.1})`; ctx.beginPath(); ctx.arc(f.x, f.y, Math.max(0, f.r - i*20), 0, 7); ctx.stroke(); }
+            if(f.stage === 'locked') { ctx.strokeStyle = '#0af'; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 7); ctx.stroke(); }
+        } 
+        else if(f.type === 'void') {
+            ctx.strokeStyle = '#0fa'; 
+            for(let i=0; i<4; i++) { ctx.globalAlpha = 0.4 - i*0.1; ctx.beginPath(); ctx.arc(f.x, f.y, Math.max(0, f.r + (f.stage==='expanding'?-i*30:i*30)), 0, 7); ctx.stroke(); }
+            ctx.globalAlpha = 1; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 7); ctx.stroke();
+        }
+    });
+
+    // 粒子
+    s.parts.forEach(p => { ctx.globalAlpha = p.life/20; ctx.fillStyle = p.c; ctx.fillRect(p.x, p.y, p.r, p.r); });
+    ctx.globalAlpha = 1;
+    
+    // Q 技能：浮游炮绘制
+    s.drones.forEach(d => {
+        let dx = s.p.x + Math.cos(d.angle) * 70;
+        let dy = s.p.y + Math.sin(d.angle) * 70;
+        ctx.save(); ctx.translate(dx, dy); ctx.rotate(d.angle * 2);
+        ctx.strokeStyle = '#a0f'; ctx.lineWidth = 3; ctx.strokeRect(-10, -10, 20, 20);
+        ctx.fillStyle = '#fff'; ctx.fillRect(-4, -4, 8, 8);
+        ctx.restore();
+    });
+    s.droneLasers.forEach(l => {
+        ctx.strokeStyle = '#a0f'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(l.p1.x, l.p1.y); ctx.lineTo(l.p2.x, l.p2.y); ctx.stroke();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    });
+
+    // Z 技能：炮台重绘与高能闪电
+    s.zBalls.forEach(zb => {
+        ctx.save(); ctx.translate(zb.x, zb.y);
+        let hue = (Date.now()/5) % 360;
+        if(zb.stage === 'core') {
+            ctx.rotate(zb.rot);
+            ctx.strokeStyle = '#0ff'; ctx.lineWidth = 6;
+            ctx.beginPath(); ctx.arc(0,0,zb.r,0,Math.PI*2); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(-zb.r, 0); ctx.lineTo(zb.r, 0); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, -zb.r); ctx.lineTo(0, zb.r); ctx.stroke();
+            ctx.strokeRect(-zb.r*0.6, -zb.r*0.6, zb.r*1.2, zb.r*1.2);
+            ctx.shadowBlur = 20; ctx.shadowColor = `hsl(${hue}, 100%, 60%)`;
+            ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0,0,20,0,Math.PI*2); ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+        ctx.restore();
+    });
+
+    // Z 技能：高频抖动闪电传染
+    s.infections.forEach(l => {
+        let hue = (Date.now()/5)%360;
+        ctx.strokeStyle = `hsl(${hue}, 100%, 60%)`; ctx.lineWidth = 5; 
+        ctx.beginPath(); ctx.moveTo(l.p1.x, l.p1.y); 
+        let segs = 4; 
+        for(let i=1; i<=segs; i++) {
+            let tx = l.p1.x + (l.p2.x - l.p1.x)*(i/segs) + (Math.random()-0.5)*50;
+            let ty = l.p1.y + (l.p2.y - l.p1.y)*(i/segs) + (Math.random()-0.5)*50;
+            if(i === segs) { tx = l.p2.x; ty = l.p2.y; }
+            ctx.lineTo(tx, ty);
+        }
+        ctx.stroke(); 
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); 
+    });
+
+    // E技能绘制
+    s.redBalls.forEach(b => { ctx.fillStyle = b.timer < 30 ? '#fff' : '#f22'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill(); });
+    
+    // 8号连锁闪电
+    s.lightnings.forEach(l => { 
+        ctx.strokeStyle = '#ff0'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(l.p1.x, l.p1.y); ctx.lineTo(l.p2.x, l.p2.y); ctx.stroke(); 
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); 
+    });
+
+    // 5号激光
+    if(s.m.d && s.weapon === 4) {
+        let a = Math.atan2(s.m.y - s.p.y, s.m.x - s.p.x);
+        ctx.strokeStyle = '#f0f'; ctx.lineWidth = 40; ctx.globalAlpha = 0.4; 
+        ctx.beginPath(); ctx.moveTo(s.p.x, s.p.y); ctx.lineTo(s.p.x + Math.cos(a)*2000, s.p.y + Math.sin(a)*2000); ctx.stroke();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 8; ctx.globalAlpha = 1; ctx.stroke();
+    }
+    
+    // 玩家与子弹
+    ctx.fillStyle = '#0f0'; ctx.fillRect(s.p.x-20, s.p.y-20, 40, 40);
+    s.bullets.forEach(b => { 
+        ctx.shadowBlur = 10; ctx.shadowColor = b.c;
+        ctx.fillStyle = '#fff'; 
+        ctx.beginPath(); ctx.arc(b.x, b.y, b.r ? 6 : 4, 0, Math.PI*2); ctx.fill();
+        ctx.shadowBlur = 0;
+    });
+    ctx.fillStyle = '#f22'; s.eBullets.forEach(b => ctx.fillRect(b.x-5, b.y-5, 10, 10));
+
+    if(s.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${s.flash/30})`; ctx.fillRect(0,0,cvs.width,cvs.height); s.flash--; }
+    ctx.restore();
+    
+    document.getElementById('score-ui').innerText = s.score.toString().padStart(6, '0');
+    // UI：击杀进度统计
+    document.getElementById('count-ui').innerText = `单位: ${s.enemies.length + (s.boss ? 1 : 0)} | 击杀: ${s.cfg.levelKills}/${s.cfg.targetKills}`;
+    
+    requestAnimationFrame(updateLoop);
+}
+
+function updateLoop() { update(); draw(); }
+
+applyLevel();
+requestAnimationFrame(updateLoop);
+</script>
+</body>
+</html>
